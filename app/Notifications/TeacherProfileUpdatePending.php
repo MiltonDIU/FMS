@@ -28,11 +28,11 @@ class TeacherProfileUpdatePending extends Notification
      */
     public function toDatabase(object $notifiable): array
     {
-        $url = TeacherVersionResource::getUrl('edit', ['record' => $this->version->id]);
+        $url = TeacherVersionResource::getUrl('view', ['record' => $this->version], panel: 'admin');
         
         $actions = [];
 
-        if (method_exists($notifiable, 'can') && $notifiable->can('update', $this->version)) {
+        if (method_exists($notifiable, 'can') && $notifiable->can('view', $this->version)) {
             $actions[] = Action::make('view')
                 ->label('Review Changes')
                 ->url($url)

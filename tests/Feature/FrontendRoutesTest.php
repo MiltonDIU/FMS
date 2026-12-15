@@ -7,6 +7,9 @@ use App\Models\Designation;
 use App\Models\Faculty;
 use App\Models\Setting;
 use App\Models\Teacher;
+use App\Models\User;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 /**
@@ -99,6 +102,34 @@ class FrontendRoutesTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Test Teacher');
+    }
+
+    public function test_viewing_a_teacher_profile_increments_views_without_triggering_observer_or_notifications(): void
+    {
+        Notification::fake();
+
+        $teacher = Teacher::where('webpage', 'faculty-teacher')->firstOrFail();
+        $viewer = User::where('id', '!=', $teacher->user_id)->firstOrFail();
+
+        $beforeViews = (int) $teacher->views_count;
+        $beforeUpdatedAt = $teacher->updated_at?->toDateTimeString();
+        $updatingFired = false;
+
+        Event::listen('eloquent.updating: ' . Teacher::class, function () use (&$updatingFired): void {
+            $updatingFired = true;
+        });
+
+        $this->actingAs($viewer)
+            ->get('/fsit/cse/faculty-teacher')
+            ->assertStatus(200);
+
+        $teacher->refresh();
+
+        $this->assertSame($beforeViews + 1, (int) $teacher->views_count);
+        $this->assertNotNull($teacher->last_viewed_at);
+        $this->assertSame($beforeUpdatedAt, $teacher->updated_at?->toDateTimeString());
+        $this->assertFalse($updatingFired, 'Viewing a profile must not fire Teacher model updating events');
+        Notification::assertNothingSent();
     }
 
     /**

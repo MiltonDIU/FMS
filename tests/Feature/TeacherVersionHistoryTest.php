@@ -6,6 +6,7 @@ use App\Models\Publication;
 use App\Models\Teacher;
 use App\Models\TeacherVersion;
 use App\Models\User;
+use App\Notifications\TeacherProfileUpdatePending;
 use App\Services\TeacherVersionService;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -128,6 +129,31 @@ class TeacherVersionHistoryTest extends TestCase
         $this->assertTrue($user->can('view', $own));
         $this->assertFalse($user->can('view', $other));
         $this->assertFalse($user->can('update', $own), 'the history is read-only');
+    }
+
+    public function test_pending_approval_notification_links_to_the_view_page(): void
+    {
+        $reviewer = User::whereHas('roles', fn ($q) => $q->where('name', 'super_admin'))->first();
+
+        if (! $reviewer) {
+            $this->markTestSkipped('no super_admin in database');
+        }
+
+        $version = TeacherVersion::create([
+            'teacher_id' => $this->teacher->id,
+            'version_number' => 9002,
+            'data' => ['bio' => 'Pending bio'],
+            'changed_sections' => ['basic_info'],
+            'pending_sections' => ['basic_info'],
+            'status' => 'pending',
+        ]);
+
+        $payload = (new TeacherProfileUpdatePending($version, ['basic_info']))->toDatabase($reviewer);
+        $actionUrl = $payload['actions'][0]['url'] ?? null;
+
+        $this->assertNotNull($actionUrl, 'Reviewer should receive a Review Changes action');
+        $this->assertStringEndsWith('/admin/teacher-versions/' . $version->id, $actionUrl);
+        $this->actingAs($reviewer)->get($actionUrl)->assertOk();
     }
 
     /** The profile as the edit form holds it: every section. */

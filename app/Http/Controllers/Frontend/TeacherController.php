@@ -82,12 +82,13 @@ class TeacherController extends Controller
             ])
             ->firstOrFail();
 
-        // Track profile views (once per session hour to avoid refresh inflation).
+        // Track profile views (once per session to avoid refresh inflation).
+        // Quiet increment so viewing a profile never triggers TeacherObserver,
+        // TeacherVersionService, or third-party update notifications.
         $viewKey = "viewed_teacher_{$teacher->id}";
         if (! session()->has($viewKey)) {
             $teacher->timestamps = false;
-            $teacher->increment('views_count');
-            $teacher->updateQuietly(['last_viewed_at' => now()]);
+            $teacher->incrementQuietly('views_count', 1, ['last_viewed_at' => now()]);
             $teacher->timestamps = true;
             session()->put($viewKey, true);
         }
