@@ -57,6 +57,7 @@ class Theme
         'contact',
         'profile',
         'publication',
+        'error',
         'partials.head',
         'partials.header',
         'partials.footer',
