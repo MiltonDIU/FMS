@@ -228,7 +228,7 @@ class ExportTrainingExperiencesCommand extends Command
             ? $this->loadFromDb()
             : $this->loadFromJson();
 
-        if (env('AI_PROCESS_ONLY_ASSIGNED_DEPARTMENT', false) && !$this->option('employee')) {
+        if (config('services.ai.process_only_assigned_department') && !$this->option('employee')) {
             $assignedEmployeeIds = \App\Models\Teacher::where(function($query) {
                 $query->whereNotNull('department_id')
                       ->orWhereHas('departments');
@@ -352,12 +352,12 @@ class ExportTrainingExperiencesCommand extends Command
 
             // Explicit provider requested — validate key exists
             $keyMap = [
-                'anthropic'  => env('ANTHROPIC_API_KEY'),
-                'groq'       => env('GROQ_API_KEY'),
-                'gemini'     => env('GEMINI_API_KEY'),
-                'vertex'     => env('VERTEX_AI_KEY_PATH'),
-                'openrouter' => env('OPENROUTER_API_KEY'),
-                'deepseek'   => env('DEEPSEEK_API_KEY'),
+                'anthropic'  => config('services.ai.anthropic'),
+                'groq'       => config('services.ai.groq'),
+                'gemini'     => config('services.ai.gemini'),
+                'vertex'     => config('services.ai.vertex.key_path'),
+                'openrouter' => config('services.ai.openrouter'),
+                'deepseek'   => config('services.ai.deepseek'),
             ];
             if (empty($keyMap[$option] ?? '')) {
                 $this->warn("⚠️  --provider={$option} set but key not found in .env — trying auto-detect.");
@@ -372,12 +372,12 @@ class ExportTrainingExperiencesCommand extends Command
         $priority = ['gemini','deepseek','openrouter','groq','anthropic','vertex'];
         foreach ($priority as $provider) {
             $key = match($provider) {
-                'deepseek'  => env('DEEPSEEK_API_KEY'),
-                'openrouter'=> env('OPENROUTER_API_KEY'),
-                'vertex'    => env('VERTEX_AI_KEY_PATH'),
-                'gemini'    => env('GEMINI_API_KEY'),
-                'groq'      => env('GROQ_API_KEY'),
-                'anthropic' => env('ANTHROPIC_API_KEY'),
+                'deepseek'  => config('services.ai.deepseek'),
+                'openrouter'=> config('services.ai.openrouter'),
+                'vertex'    => config('services.ai.vertex.key_path'),
+                'gemini'    => config('services.ai.gemini'),
+                'groq'      => config('services.ai.groq'),
+                'anthropic' => config('services.ai.anthropic'),
             };
             if (!empty($key)) {
                 $this->aiProvider = $provider;
@@ -414,7 +414,7 @@ class ExportTrainingExperiencesCommand extends Command
 
         $response = Http::timeout(90)
             ->withHeaders([
-                'Authorization'     => 'Bearer ' . env('DEEPSEEK_API_KEY'),
+                'Authorization'     => 'Bearer ' . config('services.ai.deepseek'),
                 'anthropic-version' => '2023-06-01',
                 'Content-Type'      => 'application/json',
             ])
@@ -445,10 +445,10 @@ class ExportTrainingExperiencesCommand extends Command
 
         $response = Http::timeout(90)
             ->withHeaders([
-                'Authorization' => 'Bearer ' . env('OPENROUTER_API_KEY'),
+                'Authorization' => 'Bearer ' . config('services.ai.openrouter'),
                 'Content-Type'  => 'application/json',
-                'HTTP-Referer'  => env('APP_URL', 'http://localhost:8000'),
-                'X-Title'       => env('APP_NAME', 'Faculty | Daffodil International University'),
+                'HTTP-Referer'  => config('app.url'),
+                'X-Title'       => config('app.name'),
             ])
             ->post('https://openrouter.ai/api/v1/chat/completions', [
                 'model'       => $model,
@@ -479,7 +479,7 @@ class ExportTrainingExperiencesCommand extends Command
 
         $response = Http::timeout(90)
             ->withHeaders([
-                'x-api-key'         => env('ANTHROPIC_API_KEY'),
+                'x-api-key'         => config('services.ai.anthropic'),
                 'anthropic-version' => '2023-06-01',
                 'Content-Type'      => 'application/json',
             ])
@@ -507,7 +507,7 @@ class ExportTrainingExperiencesCommand extends Command
 
         $response = Http::timeout(90)
             ->withHeaders([
-                'Authorization' => 'Bearer ' . env('GROQ_API_KEY'),
+                'Authorization' => 'Bearer ' . config('services.ai.groq'),
                 'Content-Type'  => 'application/json',
             ])
             ->post('https://api.groq.com/openai/v1/chat/completions', [
@@ -539,7 +539,7 @@ class ExportTrainingExperiencesCommand extends Command
         $prompt   = $this->buildPrompt($batch);
         $model    = self::MODELS['gemini'];
         $endpoint = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent"
-            . '?key=' . env('GEMINI_API_KEY');
+            . '?key=' . config('services.ai.gemini');
 
         $response = Http::timeout(90)
             ->post($endpoint, [

@@ -38,6 +38,30 @@ return [
         'api_key' => env('ANTHROPIC_API_KEY'),
     ],
 
+    /*
+     * Keys for the old-database export commands (export:old-teachers-*,
+     * export:training-experiences). Read through config, never env(): the
+     * deploy runs config:cache, after which env() outside config/ returns null
+     * and every command reported "No AI API key found" on the live server.
+     */
+    'ai' => [
+        'anthropic' => env('ANTHROPIC_API_KEY'),
+        'groq' => env('GROQ_API_KEY'),
+        'gemini' => env('GEMINI_API_KEY'),
+        'openrouter' => env('OPENROUTER_API_KEY'),
+        'deepseek' => env('DEEPSEEK_API_KEY'),
+        'vertex' => [
+            'key_path' => env('VERTEX_AI_KEY_PATH'),
+            'project_id' => env('VERTEX_AI_PROJECT_ID', 'gen-lang-client-0766965418'),
+            'region' => env('VERTEX_AI_REGION', 'us-central1'),
+        ],
+        // Only process teachers with an assigned department, to save tokens.
+        'process_only_assigned_department' => (bool) env('AI_PROCESS_ONLY_ASSIGNED_DEPARTMENT', false),
+    ],
+
+    // Shows the Data Migration tab under System Settings.
+    'show_data_migration_tab' => (bool) env('SHOW_DATA_MIGRATION_TAB', false),
+
     'diu_contacts_api' => env('DIU_CONTACTS_API', 'https://webbackend.daffodilvarsity.edu.bd/api/v1/public/department'),
 
     'integration' => [

@@ -13,10 +13,10 @@ class VertexAIService
 
     public function __construct()
     {
-        $this->projectId = env('VERTEX_AI_PROJECT_ID', 'gen-lang-client-0766965418');
-        $this->region = env('VERTEX_AI_REGION', 'us-central1');
+        $this->projectId = config('services.ai.vertex.project_id');
+        $this->region = config('services.ai.vertex.region');
         
-        $keyPath = env('VERTEX_AI_KEY_PATH', 'storage/app/vertex-ai-key.json');
+        $keyPath = (config('services.ai.vertex.key_path') ?? 'storage/app/vertex-ai-key.json');
         // Resolve absolute path if it is relative to the project root
         $this->keyPath = (strpos($keyPath, '/') === 0 || strpos($keyPath, '\\') === 0 || preg_match('/^[a-zA-Z]:/', $keyPath))
             ? $keyPath
