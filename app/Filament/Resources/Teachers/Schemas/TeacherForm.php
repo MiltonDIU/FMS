@@ -24,6 +24,7 @@ use Filament\Schemas\Schema;
 use App\Filament\Resources\Publications\Schemas\PublicationForm;
 use App\Models\Author;
 use App\Models\Teacher;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
 
@@ -280,14 +281,34 @@ class TeacherForm
                                         ->preload()
                                         ->hiddenOn('create')
                                         ->disabled(),
+                                    /*
+                                     * The primary department. Administrators
+                                     * pick from every department. A teacher on
+                                     * My Profile picks only among the
+                                     * departments they are already assigned to:
+                                     * the merge left 38 teachers in several,
+                                     * and the one it made primary was not
+                                     * always the right one. Filament checks the
+                                     * saved value against this same query, so
+                                     * a department outside the list is refused
+                                     * on the server too.
+                                     */
                                     Select::make('department_id')
-                                        ->relationship('department', 'name')
+                                        ->relationship(
+                                            'department',
+                                            'name',
+                                            modifyQueryUsing: $isOwnProfile
+                                                ? fn (Builder $query, ?Teacher $record): Builder => $query->whereIn(
+                                                    'departments.id',
+                                                    static::assignedDepartmentIds($record),
+                                                )
+                                                : null,
+                                        )
                                         ->label('Department')
+                                        ->helperText($isOwnProfile ? 'Choose your primary department from the departments you are assigned to.' : null)
                                         ->searchable()
                                         ->preload()
-                                        ->required()
-                                        ->disabled($isOwnProfile)
-                                        ->dehydrated(! $isOwnProfile),
+                                        ->required(),
                                     Select::make('designation_id')
                                         ->relationship('designation', 'name')
                                         ->label('Designation')
@@ -1763,6 +1784,31 @@ class TeacherForm
      * sorted first. It is the one the public directory lists them under, and
      * on a teacher with eight assignments that is the only way to tell which.
      */
+    /**
+     * The departments a teacher may make primary from their own profile: their
+     * live assignments, plus the current primary so the saved value always has
+     * a label even if its assignment was removed.
+     *
+     * @return array<int, int>
+     */
+    protected static function assignedDepartmentIds(?Teacher $record): array
+    {
+        if (! $record?->exists) {
+            return [];
+        }
+
+        return DB::table('department_teacher')
+            ->where('teacher_id', $record->id)
+            ->whereNull('deleted_at')
+            ->pluck('department_id')
+            ->push($record->department_id)
+            ->filter()
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values()
+            ->all();
+    }
+
     protected static function departmentAssignmentTags(?\App\Models\Teacher $record): string
     {
         if (! $record?->exists) {
