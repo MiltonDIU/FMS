@@ -37,9 +37,15 @@ class ListPublications extends ListRecords
                 ->label('Export Publications')
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->color('primary')
-                // Writes the whole filtered dataset to a downloadable file.
-                ->visible(fn (): bool => auth()->user()?->can('ViewAny:Publication') ?? false)
+                // Writes the filtered dataset to a downloadable file. Its own
+                // permission, not ViewAny: teachers need ViewAny to see their
+                // own list, and the file leaves the system with incentive
+                // amounts and author emails in it. The job narrows it to what
+                // this user may see, the same as the list.
+                ->visible(fn (): bool => static::canExport())
                 ->action(function () {
+                    abort_unless(static::canExport(), 403);
+
                     $user = auth()->user();
                     $filters = $this->tableFilters;
                     $search = $this->tableSearch;
@@ -57,9 +63,11 @@ class ListPublications extends ListRecords
                 ->label('Export by Author')
                 ->icon(Heroicon::OutlinedUsers)
                 ->color('warning')
-                ->visible(fn (): bool => (auth()->user()?->can('ViewAny:Publication') ?? false)
+                ->visible(fn (): bool => static::canExport()
                     && (auth()->user()?->can('ViewAny:Author') ?? false))
                 ->action(function () {
+                    abort_unless(static::canExport() && auth()->user()->can('ViewAny:Author'), 403);
+
                     $user = auth()->user();
                     $filters = $this->tableFilters;
                     $search = $this->tableSearch;
@@ -74,6 +82,11 @@ class ListPublications extends ListRecords
                 }),
             CreateAction::make(),
         ];
+    }
+
+    public static function canExport(): bool
+    {
+        return auth()->user()?->can(\App\Jobs\ExportPublicationsJob::PERMISSION) ?? false;
     }
 }
 

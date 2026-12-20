@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\TeacherApiController;
 use App\Http\Controllers\Auth\TeacherActivationController;
 use App\Http\Controllers\Auth\TeacherPasswordSetupController;
 use App\Http\Controllers\EmailTrackingController;
+use App\Http\Controllers\PublicationExportDownloadController;
 use App\Http\Controllers\Frontend\HomeController;
 use App\Http\Controllers\Frontend\DocumentationController;
 use App\Http\Controllers\Frontend\DepartmentController;
@@ -24,6 +25,11 @@ Route::middleware('auth')->group(function () {
     // Above the frontend catch-all for the same reason as the search route.
     Route::get('/admin/theme-screenshot/{theme}', ThemeScreenshotController::class)
         ->name('theme.screenshot');
+
+    // A publication export, to the user who made it. The files are on the
+    // private disk; this is the only way out. Above the frontend catch-all.
+    Route::get('/admin/exports/publications/{file}', PublicationExportDownloadController::class)
+        ->name('exports.publications.download');
 });
 
 /*

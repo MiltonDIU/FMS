@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Filament\Resources\Publications\PublicationResource;
 use App\Models\Publication;
 use App\Models\User;
 use Filament\Notifications\Notification;
@@ -14,6 +15,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -25,6 +27,25 @@ class ExportPublicationsJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public $timeout = 600; // 10 minutes
+
+    /**
+     * Who may export publications. Listed under custom_permissions in
+     * config/filament-shield, so it is granted per role from the roles screen.
+     */
+    public const PERMISSION = 'Export:Publication';
+
+    /**
+     * Where the files go: the private disk, one folder per user, served only
+     * through the exports.download route to the user who asked for them. They
+     * used to sit on the public disk under a timestamped name, downloadable by
+     * anybody who had or guessed the link.
+     */
+    public const DISK = 'local';
+
+    public static function directoryFor(User $user): string
+    {
+        return 'exports/publications/' . $user->getKey();
+    }
 
     protected User $user;
     protected array $filterData;
@@ -48,6 +69,12 @@ class ExportPublicationsJob implements ShouldQueue
      */
     public function handle(): void
     {
+        // Checked again here, not only on the button: the permission may have
+        // been taken away while the job sat on the queue.
+        if (! $this->user->can(self::PERMISSION)) {
+            return;
+        }
+
         try {
             ini_set('memory_limit', '1024M');
 
@@ -71,11 +98,7 @@ class ExportPublicationsJob implements ShouldQueue
 
     protected function exportByPublication(): void
     {
-        $fileName = 'publications_export_' . now()->format('Y-m-d_His') . '.xlsx';
-        $filePath = 'exports/' . $fileName;
-
-        Storage::disk('public')->makeDirectory('exports');
-        $absPath = Storage::disk('public')->path($filePath);
+        [$filePath, $absPath] = $this->prepareFile('publications_export');
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -106,7 +129,7 @@ class ExportPublicationsJob implements ShouldQueue
         $sheet->getStyle('A1:AD1')->applyFromArray($headerStyle);
 
         // Query
-        $query = Publication::query()->with([
+        $query = $this->scopedQuery()->with([
             'teachers.user', 'incentive', 'type', 'faculty', 'department',
             'linkage', 'quartile', 'grant', 'collaboration',
         ]);
@@ -204,11 +227,7 @@ class ExportPublicationsJob implements ShouldQueue
 
     protected function exportByAuthor(): void
     {
-        $fileName = 'authors_export_' . now()->format('Y-m-d_His') . '.xlsx';
-        $filePath = 'exports/' . $fileName;
-
-        Storage::disk('public')->makeDirectory('exports');
-        $absPath = Storage::disk('public')->path($filePath);
+        [$filePath, $absPath] = $this->prepareFile('authors_export');
 
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
@@ -242,7 +261,7 @@ class ExportPublicationsJob implements ShouldQueue
         $sheet->getStyle('A1:J1')->applyFromArray($headerStyle);
 
         // Query: Get filtered publications first
-        $pubQuery = Publication::query()->with(['teachers', 'teachers.department']);
+        $pubQuery = $this->scopedQuery()->with(['teachers', 'teachers.department']);
         $this->applyFilters($pubQuery);
         
         // We need to group by authors.
@@ -357,6 +376,28 @@ class ExportPublicationsJob implements ShouldQueue
         $this->finalizeExport($spreadsheet, $absPath, $filePath, $row - 1);
     }
 
+    /**
+     * Publications this user may see: the list's own rule, so the file never
+     * holds a row the user could not open on screen.
+     */
+    protected function scopedQuery(): Builder
+    {
+        return PublicationResource::scopeToUser(Publication::query(), $this->user);
+    }
+
+    /**
+     * @return array{0: string, 1: string} the path on the disk and the absolute path
+     */
+    protected function prepareFile(string $prefix): array
+    {
+        $directory = self::directoryFor($this->user);
+        $filePath = $directory . '/' . $prefix . '_' . now()->format('Y-m-d_His') . '_' . Str::lower(Str::random(8)) . '.xlsx';
+
+        Storage::disk(self::DISK)->makeDirectory($directory);
+
+        return [$filePath, Storage::disk(self::DISK)->path($filePath)];
+    }
+
     protected function setFixedWidths($sheet): void
     {
         $columnWidths = [
@@ -405,7 +446,7 @@ class ExportPublicationsJob implements ShouldQueue
             ->actions([
                 Action::make('download')
                     ->label('Download')
-                    ->url(Storage::disk('public')->url($filePath))
+                    ->url(route('exports.publications.download', ['file' => basename($filePath)]))
                     ->button()
                     ->openUrlInNewTab(),
             ])

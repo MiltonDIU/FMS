@@ -79,12 +79,21 @@ class PublicationResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        $query = parent::getEloquentQuery();
+        return static::scopeToUser(parent::getEloquentQuery(), auth()->user());
+    }
 
-        if (auth()->check()) {
-            /** @var \App\Models\User $user */
-            $user = auth()->user();
-
+    /**
+     * Narrow a publication query to what one user may see.
+     *
+     * Shared by the list and by ExportPublicationsJob. The export used to build
+     * its own unscoped query, so any teacher who pressed Export downloaded every
+     * publication in the system, incentive amounts and author emails included.
+     * The job runs on the queue with no signed-in user, which is why the user is
+     * passed in rather than read from auth().
+     */
+    public static function scopeToUser(Builder $query, ?\App\Models\User $user): Builder
+    {
+        if ($user) {
             if ($user->hasRole(['super_admin', 'admin', 'research_team'])) {
                 return $query;
             }

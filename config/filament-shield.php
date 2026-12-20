@@ -272,6 +272,14 @@ return [
          * the roles screen without a code change.
          */
         'DownloadPhoto:Teacher',
+        /*
+         * The Export Publications and Export by Author buttons. Split from
+         * ViewAny:Publication because teachers hold that to see their own list,
+         * and the file carries incentive amounts and author emails out of the
+         * system. The export is narrowed to what the user may see either way.
+         * Not given to the teacher role.
+         */
+        'Export:Publication',
     ],
 
     /*

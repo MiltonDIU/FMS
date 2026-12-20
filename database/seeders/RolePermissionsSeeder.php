@@ -213,7 +213,7 @@ class RolePermissionsSeeder extends Seeder
             'Replicate:Position', 'Reorder:Position',
 
             // Publications
-            'ViewAny:Publication', 'View:Publication',
+            'ViewAny:Publication', 'View:Publication', 'Export:Publication',
             'Create:Publication', 'Update:Publication', 'Delete:Publication',
             'Restore:Publication', 'ForceDelete:Publication',
             'ForceDeleteAny:Publication', 'RestoreAny:Publication',
@@ -472,7 +472,7 @@ class RolePermissionsSeeder extends Seeder
             'ViewAny:ResultType', 'View:ResultType', 'Create:ResultType', 'Update:ResultType',
 
             // Publications - view only
-            'ViewAny:Publication', 'View:Publication',
+            'ViewAny:Publication', 'View:Publication', 'Export:Publication',
 
             // Approval permissions
             'approve:teacher-profile',
@@ -492,7 +492,7 @@ class RolePermissionsSeeder extends Seeder
             'ViewAny:DepartmentTeacher', 'View:DepartmentTeacher',
 
             // Publications - view only (scoped by faculty)
-            'ViewAny:Publication', 'View:Publication',
+            'ViewAny:Publication', 'View:Publication', 'Export:Publication',
 
             // Publication Incentives - view only
             'ViewAny:PublicationIncentive', 'View:PublicationIncentive',
@@ -527,7 +527,7 @@ class RolePermissionsSeeder extends Seeder
             'Reorder:DepartmentTeacher',
 
             // Publications - view only (scoped by department)
-            'ViewAny:Publication', 'View:Publication',
+            'ViewAny:Publication', 'View:Publication', 'Export:Publication',
 
             // Publication Incentives - view only
             'ViewAny:PublicationIncentive', 'View:PublicationIncentive',
@@ -582,7 +582,7 @@ class RolePermissionsSeeder extends Seeder
             'ViewAny:DepartmentTeacher', 'View:DepartmentTeacher',
 
             // Publications - full CRUD
-            'ViewAny:Publication', 'View:Publication',
+            'ViewAny:Publication', 'View:Publication', 'Export:Publication',
             'Create:Publication', 'Update:Publication', 'Delete:Publication',
             'Restore:Publication', 'ForceDelete:Publication',
             'ForceDeleteAny:Publication', 'RestoreAny:Publication',
@@ -655,7 +655,7 @@ class RolePermissionsSeeder extends Seeder
             'ViewAny:DepartmentTeacher', 'View:DepartmentTeacher',
 
             // Publications - view only (scoped by faculty)
-            'ViewAny:Publication', 'View:Publication',
+            'ViewAny:Publication', 'View:Publication', 'Export:Publication',
 
             // Publication Incentives - view only
             'ViewAny:PublicationIncentive', 'View:PublicationIncentive',
@@ -688,7 +688,7 @@ class RolePermissionsSeeder extends Seeder
             'Reorder:DepartmentTeacher',
 
             // Publications - view only (scoped by department)
-            'ViewAny:Publication', 'View:Publication',
+            'ViewAny:Publication', 'View:Publication', 'Export:Publication',
 
             // Publication Incentives - view only
             'ViewAny:PublicationIncentive', 'View:PublicationIncentive',
