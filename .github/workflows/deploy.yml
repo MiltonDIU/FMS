@@ -31,6 +31,12 @@ jobs:
           script: |
             set -euo pipefail
 
+            # Files this deploy writes (git reset, composer, npm build) come out
+            # group-readable and -writable, so www-data can serve them the
+            # moment they land instead of only after the chown at the end. In
+            # between, php-fpm answered "Access denied." to visitors.
+            umask 0002
+
             APP_DIR="/var/www/faculty"
             WEB_USER="www-data"
 
@@ -55,7 +61,11 @@ jobs:
             # Whatever happens below, never leave the site in maintenance mode.
             trap 'php artisan up || true' EXIT
 
-            php artisan down --retry=15 || true
+            # --render pre-renders the branded 503 page now, while the release
+            # is still whole. public/index.php then serves that HTML straight
+            # from storage/framework/maintenance.php, without vendor/ or the
+            # framework, both of which are being replaced below.
+            php artisan down --render="errors::503" --retry=15 || true
 
             # Stale compiled config/services from the previous release.
             rm -f bootstrap/cache/*.php || true
