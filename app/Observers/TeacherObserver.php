@@ -250,10 +250,38 @@ class TeacherObserver
             \App\Support\TeacherServicePeriods::sync($teacher);
         }
 
+        $this->syncUserActive($teacher);
+
         if ($teacher->isDirty(['first_name', 'middle_name', 'last_name']) && $teacher->user) {
             $teacher->user->update([
                 'name' => $this->resolveTeacherDisplayName($teacher, $teacher->user->email),
             ]);
+        }
+    }
+
+    /**
+     * The account follows the profile: active when the teacher is made active,
+     * inactive when they are archived or made inactive.
+     *
+     * Teachers archived in the old system came over with their account switched
+     * off as well. Bringing one back made the profile active but left the
+     * account off, so they were missing from every user picker that lists
+     * active users only (assigning an administrative role, for one) and
+     * canAccessPanel() turned them away before the login mode was consulted.
+     *
+     * Whether an active teacher may actually sign in is still decided by the
+     * Teacher Login Mode setting and their Login Allowed switch.
+     */
+    private function syncUserActive(Teacher $teacher): void
+    {
+        if (! $teacher->wasChanged('is_active') || ! $teacher->user) {
+            return;
+        }
+
+        $active = (bool) $teacher->is_active;
+
+        if ((bool) $teacher->user->is_active !== $active) {
+            $teacher->user->forceFill(['is_active' => $active])->save();
         }
     }
 
