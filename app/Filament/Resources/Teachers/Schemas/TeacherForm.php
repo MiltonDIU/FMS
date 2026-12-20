@@ -18,12 +18,14 @@ use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use App\Filament\Resources\Publications\Schemas\PublicationForm;
 use App\Models\Author;
 use App\Models\Teacher;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\HtmlString;
 
 class TeacherForm
 {
@@ -262,7 +264,13 @@ class TeacherForm
                                         ->automaticallyResizeImagesToHeight(null)
                                         ->imageEditor()
                                         ->imageEditorAspectRatios([null, '4:5', '1:1'])
-                                        ->helperText('The full frame is kept. Crop only to fix a badly framed shot.')
+                                        ->belowContent(Schema::center([
+                                            Text::make(new HtmlString(
+                                                '<span style="font-size:1rem;text-align:center;">'
+                                                . '<strong>Kindly upload a clear, formal photo with a plain background.</strong>'
+                                                . '</span>'
+                                            ))->hiddenOn('view'),
+                                        ]))
                                         ->columnSpanFull()
                                         ->alignCenter(),
                                     Select::make('user_id')
