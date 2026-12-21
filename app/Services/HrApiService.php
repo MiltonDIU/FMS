@@ -87,6 +87,31 @@ class HrApiService
     }
 
     /**
+     * One page of the whole employee directory, with its pagination block.
+     *
+     * The list endpoint with no filter. Unlike searchTeachers() this keeps
+     * `pagination`, so a caller can walk every page.
+     *
+     * @return array{data: array<int,array<string,mixed>>, pagination: array<string,mixed>}
+     *
+     * @throws \RuntimeException
+     */
+    public function directoryPage(int $page = 1, int $perPage = 1000): array
+    {
+        $response = $this->get($this->searchPath(), [
+            'pageNumber' => $page,
+            'pageSize' => $perPage,
+        ]);
+
+        $records = $response['data'] ?? [];
+
+        return [
+            'data' => is_array($records) ? array_values(array_filter($records, 'is_array')) : [],
+            'pagination' => is_array($response['pagination'] ?? null) ? $response['pagination'] : [],
+        ];
+    }
+
+    /**
      * Put the search term in the parameter that matches what was typed.
      *
      * The endpoint takes employeeId, name and email as separate filters and
