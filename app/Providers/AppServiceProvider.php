@@ -68,16 +68,20 @@ class AppServiceProvider extends ServiceProvider
 
         // Register custom route for TeacherDashboard with teacher ID parameter
         // This allows URLs like: /admin/teacher-dashboard/5
-        if (app()->runningInConsole() === false) {
-            Route::middleware(['web', 'auth'])
-                ->prefix('admin')
-                ->group(function () {
-                    Route::get(
-                        '/teacher-dashboard/{teacher}',
-                        TeacherDashboard::class
-                    )->name('filament.admin.pages.teacher-dashboard.view');
-                });
-        }
+        //
+        // Registered in the console as well. It used to be skipped there, and
+        // the deploy builds the route cache from the console (route:cache), so
+        // the live site's cached routes never held it: every teacher's
+        // dashboard link answered 404 in production while working locally,
+        // where nothing is cached.
+        Route::middleware(['web', 'auth'])
+            ->prefix('admin')
+            ->group(function () {
+                Route::get(
+                    '/teacher-dashboard/{teacher}',
+                    TeacherDashboard::class
+                )->name('filament.admin.pages.teacher-dashboard.view');
+            });
 
         // Dynamic Mail Configuration
         MailConfigService::configure();

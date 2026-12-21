@@ -369,6 +369,161 @@
             color: #9ca3af;
         }
 
+        /* Profile completion */
+        .completion-head {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 1rem;
+            margin-bottom: 0.5rem;
+        }
+
+        .completion-value {
+            font-size: 1.75rem;
+            font-weight: 700;
+        }
+
+        .completion-track {
+            height: 10px;
+            border-radius: 9999px;
+            background: #e5e7eb;
+            overflow: hidden;
+        }
+
+        .dark .completion-track {
+            background: #374151;
+        }
+
+        .completion-fill {
+            height: 100%;
+            border-radius: 9999px;
+        }
+
+        .gap-list {
+            list-style: none;
+            padding: 0;
+            margin: 0.25rem 0 0;
+        }
+
+        .gap-list li {
+            display: flex;
+            justify-content: space-between;
+            gap: 1rem;
+            padding: 0.4rem 0;
+            border-bottom: 1px solid #f3f4f6;
+            font-size: 0.9rem;
+            color: #374151;
+        }
+
+        .dark .gap-list li {
+            border-bottom-color: #27272a;
+            color: #d1d5db;
+        }
+
+        .gap-main {
+            display: flex;
+            flex-direction: column;
+            gap: 0.15rem;
+            min-width: 0;
+        }
+
+        .gap-detail {
+            font-size: 0.8rem;
+            color: #6b7280;
+        }
+
+        .dark .gap-detail {
+            color: #9ca3af;
+        }
+
+        .gap-count {
+            color: #6b7280;
+            white-space: nowrap;
+        }
+
+        .gap-count.is-warning {
+            color: #b45309;
+            font-weight: 600;
+        }
+
+        .muted-note,
+        .muted-inline {
+            color: #6b7280;
+            font-size: 0.85rem;
+            font-weight: 400;
+        }
+
+        .dark .muted-note,
+        .dark .muted-inline {
+            color: #9ca3af;
+        }
+
+        /* Profile status */
+        .status-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .status-badge {
+            padding: 0.3rem 0.75rem;
+            border-radius: 9999px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            border: 1px solid transparent;
+        }
+
+        .status-badge.is-on {
+            background: #dcfce7;
+            color: #166534;
+            border-color: #bbf7d0;
+        }
+
+        .status-badge.is-off {
+            background: #fee2e2;
+            color: #991b1b;
+            border-color: #fecaca;
+        }
+
+        .status-badge.is-neutral {
+            background: #f3f4f6;
+            color: #4b5563;
+            border-color: #e5e7eb;
+        }
+
+        .status-badge.is-warning {
+            background: #fef3c7;
+            color: #92400e;
+            border-color: #fde68a;
+        }
+
+        .dark .status-badge.is-on { background: #14532d; color: #bbf7d0; border-color: #166534; }
+        .dark .status-badge.is-off { background: #7f1d1d; color: #fecaca; border-color: #991b1b; }
+        .dark .status-badge.is-neutral { background: #27272a; color: #d1d5db; border-color: #3f3f46; }
+        .dark .status-badge.is-warning { background: #78350f; color: #fde68a; border-color: #92400e; }
+
+        /* Links */
+        .quick-links {
+            display: flex;
+            flex-direction: column;
+            gap: 0.4rem;
+        }
+
+        .dash-link {
+            font-weight: 600;
+            font-size: 0.9rem;
+            color: #034ea2;
+            text-decoration: none;
+        }
+
+        .dash-link:hover {
+            text-decoration: underline;
+        }
+
+        .dark .dash-link {
+            color: #60a5fa;
+        }
+
         /* Top Level Degree Badge */
         .degree-badge {
             background: #fef3c7 !important;
@@ -474,8 +629,16 @@
                             <span class="stat-label">Trainings</span>
                         </div>
                         <div class="stat-card">
-                            <span class="stat-value">{{ $teacher->certifications_count }}</span>
-                            <span class="stat-label">Certifications</span>
+                            <span class="stat-value">{{ $teacher->job_experiences_count }}</span>
+                            <span class="stat-label">Job Experience</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-value">{{ $teacher->research_interests_count }}</span>
+                            <span class="stat-label">Research Interests</span>
+                        </div>
+                        <div class="stat-card">
+                            <span class="stat-value">{{ $teacher->areas_of_expertise_count }}</span>
+                            <span class="stat-label">Areas of Expertise</span>
                         </div>
                         <div class="stat-card">
                             <span class="stat-value">{{ $teacher->skills_count }}</span>
@@ -484,6 +647,70 @@
                         <div class="stat-card">
                             <span class="stat-value">{{ $teacher->memberships_count }}</span>
                             <span class="stat-label">Memberships</span>
+                        </div>
+                    </div>
+
+                    {{-- Profile completion --}}
+                    @php
+                        $pct = max(0, min(100, (int) ($completion['percentage'] ?? 0)));
+                        $barColor = $pct >= 80 ? '#16a34a' : ($pct >= 50 ? '#d97706' : '#dc2626');
+                    @endphp
+                    <div class="about-section">
+                        <div class="section-title">✅ Profile Completion</div>
+                        <div class="completion-head">
+                            <span class="completion-value" style="color: {{ $barColor }};">{{ $pct }}%</span>
+                            @if(!empty($links['edit']))
+                                <a href="{{ $links['edit'] }}" class="dash-link">Edit profile →</a>
+                            @endif
+                        </div>
+                        <div class="completion-track">
+                            <div class="completion-fill" style="width: {{ $pct }}%; background: {{ $barColor }};"></div>
+                        </div>
+                        @if(!empty($completion['sections']))
+                            <div class="info-label" style="margin-top: 1rem;">Still to complete</div>
+                            <ul class="gap-list">
+                                @foreach(array_slice($completion['sections'], 0, 6) as $section)
+                                    <li>
+                                        <div class="gap-main">
+                                            <span>{{ $section['category'] }}</span>
+                                            @if(!empty($section['details']))
+                                                <span class="gap-detail">
+                                                    {{ $section['details'][0] }}@if(count($section['details']) > 1) <span class="muted-inline">+{{ count($section['details']) - 1 }} more</span>@endif
+                                                </span>
+                                            @endif
+                                        </div>
+                                        <span class="gap-count {{ $section['warnings'] > 0 ? 'is-warning' : '' }}">
+                                            {{ $section['count'] }} {{ \Illuminate\Support\Str::plural('item', $section['count']) }}
+                                        </span>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @else
+                            <p class="muted-note">Nothing left to complete.</p>
+                        @endif
+                    </div>
+
+                    {{-- Profile status --}}
+                    <div class="about-section">
+                        <div class="section-title">🌐 Profile Status</div>
+                        <div class="status-badges">
+                            <span class="status-badge {{ $status['published'] ? 'is-on' : 'is-off' }}">
+                                {{ $status['published'] ? 'Live on the public site' : 'Not on the public site' }}
+                            </span>
+                            <span class="status-badge {{ $status['is_public'] ? 'is-on' : 'is-off' }}">
+                                {{ $status['is_public'] ? 'Publicly visible' : 'Hidden from public' }}
+                            </span>
+                            <span class="status-badge {{ $status['verified'] ? 'is-on' : 'is-off' }}">
+                                {{ $status['verified'] ? 'Verified' : 'Not verified' }}
+                            </span>
+                            <span class="status-badge {{ $status['is_researcher'] ? 'is-on' : 'is-neutral' }}">
+                                {{ $status['is_researcher'] ? 'In research directory' : 'Not in research directory' }}
+                            </span>
+                            @if($status['pending_changes'] > 0)
+                                <span class="status-badge is-warning">
+                                    {{ $status['pending_changes'] }} {{ \Illuminate\Support\Str::plural('change', $status['pending_changes']) }} awaiting approval
+                                </span>
+                            @endif
                         </div>
                     </div>
 
@@ -505,7 +732,51 @@
                         <div class="info-label">CONTACT</div>
                         <div class="info-value">📧 {{ $teacher->secondary_email ?? $teacher->user?->email ?? 'N/A' }}</div>
                         <div class="info-value">📞 {{ $teacher->phone ?? 'N/A' }}</div>
+                        @if($teacher->extension_no)
+                            <div class="info-value">☎️ Ext. {{ $teacher->extension_no }}</div>
+                        @endif
+                        @if($teacher->office_room)
+                            <div class="info-value">🚪 Room: {{ $teacher->office_room }}</div>
+                        @endif
                     </div>
+
+                    @if(!empty($administrativeRoles))
+                        <div class="info-group">
+                            <div class="info-label">ADMINISTRATIVE ROLES</div>
+                            @foreach($administrativeRoles as $role)
+                                <div class="info-value">🏛️ {{ $role }}</div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @if(!empty($departmentAssignments))
+                        <div class="info-group">
+                            <div class="info-label">DEPARTMENTS</div>
+                            @foreach($departmentAssignments as $assignment)
+                                <div class="info-value">
+                                    {{ $assignment['primary'] ? '⭐' : '•' }} {{ $assignment['name'] }}@if($assignment['job_type']) <span class="muted-inline">· {{ $assignment['job_type'] }}</span>@endif
+                                    @if($assignment['primary'])<span class="muted-inline">(primary)</span>@endif
+                                </div>
+                            @endforeach
+                        </div>
+                    @endif
+
+                    @if(!empty($links['public']) || !empty($links['edit']))
+                        <div class="info-group">
+                            <div class="info-label">QUICK LINKS</div>
+                            <div class="quick-links">
+                                @if(!empty($links['public']))
+                                    <a href="{{ $links['public'] }}" target="_blank" rel="noopener" class="dash-link">View public profile ↗</a>
+                                @endif
+                                @if(!empty($links['share_image']))
+                                    <a href="{{ $links['share_image'] }}" target="_blank" rel="noopener" class="dash-link">Share image ↗</a>
+                                @endif
+                                @if(!empty($links['edit']))
+                                    <a href="{{ $links['edit'] }}" class="dash-link">Edit profile →</a>
+                                @endif
+                            </div>
+                        </div>
+                    @endif
 
                     <div class="info-group">
                         <div class="info-label">DETAILS</div>
