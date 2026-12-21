@@ -12,11 +12,17 @@
                     Nothing changes until you press a button, and then only the login email in the users table.
                     The profile's secondary email is left alone.
                 </p>
+                <p class="text-gray-500 dark:text-gray-400">
+                    The list holds still while you work: a row you update or merge stays in place, marked, until you
+                    press <strong>Reload list</strong> (compares again, no ERP call) or <strong>Refresh from ERP</strong>
+                    (fetches the ERP again, then compares). Updating an email never calls the ERP.
+                </p>
 
                 @php($counts = $this->counts())
                 <p>
                     @if($at = $this->fetchedAt())
-                        <strong>Last fetched:</strong> {{ $at }}
+                        <strong>ERP fetched:</strong> {{ $at }}
+                        &middot; <strong>List built:</strong> {{ $this->builtAt() ?? '—' }}
                         &middot; Different: <strong>{{ $counts['different'] ?? 0 }}</strong>
                         &middot; Same: {{ $counts['same'] ?? 0 }}
                         &middot; No email in ERP: {{ $counts['no_erp_email'] ?? 0 }}

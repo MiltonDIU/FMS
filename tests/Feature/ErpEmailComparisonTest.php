@@ -211,6 +211,57 @@ class ErpEmailComparisonTest extends TestCase
         $this->assertSame($new, $a->user->fresh()->email);
     }
 
+    public function test_an_updated_row_stays_in_the_list_until_it_is_reloaded_and_the_erp_is_not_called(): void
+    {
+        [$a] = $this->twoTeachers();
+        $new = 'erp-new-address-' . $a->id . '@example.com';
+        $this->seedDirectory([$a->employee_id => $new]);
+        $this->setActivated($a, false);
+
+        // Any ERP call would fail the test.
+        $hr = Mockery::mock(HrApiService::class);
+        $hr->shouldNotReceive('directoryPage');
+        $this->app->instance(HrApiService::class, $hr);
+
+        $this->actingAs(User::role('super_admin')->firstOrFail());
+
+        Livewire::test(ErpEmailComparisonPage::class)
+            ->callTableAction('use_erp_email', (string) $a->id)
+            ->assertSee($new)
+            ->assertSee('Updated')
+            ->assertTableActionHidden('use_erp_email', (string) $a->id);
+
+        $this->assertSame($new, $a->user->fresh()->email);
+
+        // A fresh visit still shows the held list…
+        Livewire::test(ErpEmailComparisonPage::class)->assertSee('Updated')
+            // …and Reload compares again: now Same, so out of the Different filter.
+            ->callAction('reload')
+            ->assertDontSee('Updated')
+            ->assertDontSee($new);
+    }
+
+    public function test_the_employment_filter_starts_at_active(): void
+    {
+        [$a, $b] = $this->twoTeachers();
+        $newA = 'erp-new-address-' . $a->id . '@example.com';
+        $newB = 'erp-new-address-' . $b->id . '@example.com';
+        $this->seedDirectory([
+            $a->employee_id => ['email' => $newA, 'employment_status' => 'Active'],
+            $b->employee_id => ['email' => $newB, 'employment_status' => 'Inactive'],
+        ]);
+        $this->setActivated($a, false);
+        $this->setActivated($b, false);
+
+        $this->actingAs(User::role('super_admin')->firstOrFail());
+
+        Livewire::test(ErpEmailComparisonPage::class)
+            ->assertSee($newA)
+            ->assertDontSee($newB)
+            ->removeTableFilter('employment_status')
+            ->assertSee($newB);
+    }
+
     public function test_filters_narrow_the_list_and_update_all_stays_inside_it(): void
     {
         [$a, $b] = $this->twoTeachers();
@@ -240,8 +291,10 @@ class ErpEmailComparisonTest extends TestCase
 
         // An activated account drops out of the default list; an Inactive one
         // out of the Active filter.
+        // The list holds still until reloaded.
         $this->setActivated($b, true);
-        Livewire::test(ErpEmailComparisonPage::class)->assertDontSee($newB)
+        Livewire::test(ErpEmailComparisonPage::class)->assertSee($newB)
+            ->callAction('reload')->assertDontSee($newB)
             ->filterTable('account', 'activated')->assertSee($newB)
             ->filterTable('employment_status', 'Inactive')->assertDontSee($newB);
     }

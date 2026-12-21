@@ -21,6 +21,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Collection;
 use UnitEnum;
 
@@ -56,7 +57,17 @@ class ErpEmailComparisonPage extends Page implements HasTable
         return (bool) auth()->user()?->hasRole('super_admin');
     }
 
-    /** The comparison for this request; rebuilt after anything changes it. */
+    /**
+     * The list as built, kept per admin so it holds still while they work
+     * through it: an updated row stays where it was, marked Updated, instead
+     * of dropping out of the filter and sending them back to page 1. Only the
+     * two header buttons rebuild it. Updates never call the ERP; only
+     * "Refresh from ERP" does.
+     */
+    protected const LIST_KEY = 'erp_email_check_list:';
+
+    protected const LIST_TTL_DAYS = 7;
+
     protected ?array $rowsMemo = null;
 
     protected function comparison(): ErpEmailComparison
@@ -64,18 +75,88 @@ class ErpEmailComparisonPage extends Page implements HasTable
         return app(ErpEmailComparison::class);
     }
 
+    protected function listKey(): string
+    {
+        return self::LIST_KEY . auth()->id();
+    }
+
     /**
      * @return array<int, array<string, mixed>>
      */
     protected function rows(): array
     {
-        return $this->rowsMemo ??= $this->comparison()->rows();
+        if ($this->rowsMemo !== null) {
+            return $this->rowsMemo;
+        }
+
+        $list = Cache::get($this->listKey());
+
+        // Built from the ERP snapshot when there is one; a list built before
+        // the first fetch is empty and must not stick.
+        if (! is_array($list) || ($list['rows'] === [] && $this->fetchedAt() !== null)) {
+            return $this->rebuildList();
+        }
+
+        return $this->rowsMemo = $list['rows'];
     }
 
-    protected function forgetRows(): void
+    /**
+     * Compare again from the stored ERP snapshot and our database. No ERP call.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function rebuildList(): array
     {
-        $this->rowsMemo = null;
-        $this->resetTable();
+        $rows = $this->comparison()->rows();
+
+        Cache::put($this->listKey(), ['built_at' => now()->toIso8601String(), 'rows' => $rows], now()->addDays(self::LIST_TTL_DAYS));
+
+        return $this->rowsMemo = $rows;
+    }
+
+    /**
+     * Change rows in the held list without rebuilding it or moving the table.
+     *
+     * @param array<int, int> $teacherIds
+     * @param array<string, mixed> $changes
+     */
+    protected function markRows(array $teacherIds, array $changes): void
+    {
+        $rows = $this->rows();
+
+        foreach ($teacherIds as $id) {
+            if (isset($rows[$id])) {
+                $rows[$id] = array_merge($rows[$id], $changes);
+            }
+        }
+
+        $list = Cache::get($this->listKey(), []);
+        Cache::put($this->listKey(), ['built_at' => $list['built_at'] ?? now()->toIso8601String(), 'rows' => $rows], now()->addDays(self::LIST_TTL_DAYS));
+
+        $this->rowsMemo = $rows;
+
+        // Redraw the rows; filters and page stay as they are.
+        $this->flushCachedTableRecords();
+    }
+
+    /** After a rebuild: page 1 of the new list, under the same filters. */
+    protected function showRebuiltList(): void
+    {
+        $this->flushCachedTableRecords();
+        $this->resetPage();
+    }
+
+    public function builtAt(): ?string
+    {
+        $at = Cache::get($this->listKey())['built_at'] ?? null;
+
+        return $at ? Carbon::parse($at)->timezone(config('app.timezone'))->format('d M Y, h:i A') : null;
+    }
+
+    /** A row someone already acted on in this list: nothing more to do on it. */
+    protected static function handled(array $row): bool
+    {
+        return ($row['updated'] ?? false) || ($row['merged'] ?? false);
     }
 
     public function fetchedAt(): ?string
@@ -115,12 +196,25 @@ class ErpEmailComparisonPage extends Page implements HasTable
                         return;
                     }
 
-                    $this->forgetRows();
+                    $this->rebuildList();
+                    $this->showRebuiltList();
 
                     Notification::make()->success()
                         ->title('ERP directory refreshed')
-                        ->body(number_format($count) . ' employees read.')
+                        ->body(number_format($count) . ' employees read; the list is rebuilt.')
                         ->send();
+                }),
+
+            Action::make('reload')
+                ->label('Reload list')
+                ->tooltip('Compare again with what is in our database now, using the ERP data already fetched. Does not call the ERP.')
+                ->icon(Heroicon::OutlinedArrowUturnLeft)
+                ->color('gray')
+                ->action(function (): void {
+                    abort_unless(static::canAccess(), 403);
+
+                    $this->rebuildList();
+                    $this->showRebuiltList();
                 }),
 
             Action::make('apply_all')
@@ -143,14 +237,13 @@ class ErpEmailComparisonPage extends Page implements HasTable
 
                     foreach ($this->applicableIds() as $teacherId) {
                         try {
-                            $this->comparison()->applyRow($rows[$teacherId]);
+                            $email = $this->comparison()->applyRow($rows[$teacherId]);
+                            $this->markRows([$teacherId], ['current_email' => $email, 'updated' => true]);
                             $done++;
                         } catch (\Throwable $e) {
                             $failed[] = $e->getMessage();
                         }
                     }
-
-                    $this->forgetRows();
 
                     Notification::make()
                         ->{$failed === [] ? 'success' : 'warning'}()
@@ -210,7 +303,7 @@ class ErpEmailComparisonPage extends Page implements HasTable
     protected function applicableIds(): array
     {
         return $this->filterRows($this->tableFilters, $this->getTableSearch())
-            ->filter(fn (array $row): bool => $row['status'] === ErpEmailComparison::STATUS_DIFFERENT && ! $row['conflict'])
+            ->filter(fn (array $row): bool => $row['status'] === ErpEmailComparison::STATUS_DIFFERENT && ! $row['conflict'] && ! static::handled($row))
             ->keys()
             ->map(fn ($id): int => (int) $id)
             ->values()
@@ -321,14 +414,21 @@ class ErpEmailComparisonPage extends Page implements HasTable
                     ->tooltip(fn (array $record): string => $record['activated']
                         ? 'Email verified and password set.'
                         : 'Has not finished activation: email not verified or no password set.'),
+                // A row acted on keeps its place and says what was done.
                 TextColumn::make('status')
                     ->badge()
-                    ->formatStateUsing(fn (string $state): string => ErpEmailComparison::STATUSES[$state] ?? $state)
-                    ->color(fn (string $state): string => match ($state) {
-                        ErpEmailComparison::STATUS_DIFFERENT => 'warning',
-                        ErpEmailComparison::STATUS_SAME => 'success',
+                    ->formatStateUsing(fn (string $state, array $record): string => match (true) {
+                        $record['merged'] ?? false => 'Merged',
+                        $record['updated'] ?? false => 'Updated',
+                        default => ErpEmailComparison::STATUSES[$state] ?? $state,
+                    })
+                    ->color(fn (string $state, array $record): string => match (true) {
+                        static::handled($record) => 'info',
+                        $state === ErpEmailComparison::STATUS_DIFFERENT => 'warning',
+                        $state === ErpEmailComparison::STATUS_SAME => 'success',
                         default => 'gray',
-                    }),
+                    })
+                    ->icon(fn (array $record): ?string => static::handled($record) ? 'heroicon-m-check-circle' : null),
                 // Whose login the ERP email already is, linked, so the two
                 // profiles can be compared: often one person twice.
                 TextColumn::make('conflict_with')
@@ -366,9 +466,12 @@ class ErpEmailComparisonPage extends Page implements HasTable
                     ->label('Job type (ERP)')
                     ->multiple()
                     ->options(fn (): array => $this->comparison()->optionsFor('job_type')),
+                // Starts at people HR has as working now: mail to the rest is
+                // the likeliest to bounce and the least use.
                 SelectFilter::make('employment_status')
                     ->label('Employment status (ERP)')
-                    ->options(fn (): array => $this->comparison()->optionsFor('employment_status')),
+                    ->options(fn (): array => $this->comparison()->optionsFor('employment_status'))
+                    ->default('Active'),
             ])
             ->searchable()
             ->recordActions([
@@ -376,7 +479,7 @@ class ErpEmailComparisonPage extends Page implements HasTable
                     ->label('Compare')
                     ->icon(Heroicon::OutlinedArrowsRightLeft)
                     ->color('gray')
-                    ->visible(fn (array $record): bool => $record['conflict_with'] !== null)
+                    ->visible(fn (array $record): bool => $record['conflict_with'] !== null && ! static::handled($record))
                     ->modalHeading('Is this one person twice?')
                     ->modalDescription(fn (array $record): string => 'The ERP gives ' . $record['name'] . ' the email '
                         . $record['erp_email'] . ', which another account already signs in with.')
@@ -390,7 +493,7 @@ class ErpEmailComparisonPage extends Page implements HasTable
                     ->label('Merge')
                     ->icon(Heroicon::OutlinedArrowsPointingIn)
                     ->color('danger')
-                    ->visible(fn (array $record): bool => ($record['conflict_with']['teacher_id'] ?? null) !== null)
+                    ->visible(fn (array $record): bool => ($record['conflict_with']['teacher_id'] ?? null) !== null && ! static::handled($record))
                     ->modalHeading('Merge two profiles of one person')
                     ->modalDescription(fn (array $record): string => 'The ERP says ' . $record['erp_email']
                         . ' belongs to employee ' . $record['employee_id'] . '. Keep one profile; the other is merged into it.')
@@ -403,13 +506,15 @@ class ErpEmailComparisonPage extends Page implements HasTable
                     ->modalWidth('3xl')
                     ->action(function (array $data): void {
                         if ($this->runMerge($data)) {
-                            $this->forgetRows();
+                            // Both profiles' rows, if listed: the kept one's
+                            // email may have changed, the other is gone.
+                            $this->markRows([(int) $data['keep'], (int) $data['remove']], ['merged' => true]);
                         }
                     }),
                 Action::make('use_erp_email')
                     ->label('Use ERP email')
                     ->icon(Heroicon::OutlinedArrowDownOnSquare)
-                    ->visible(fn (array $record): bool => $record['status'] === ErpEmailComparison::STATUS_DIFFERENT && ! $record['conflict'])
+                    ->visible(fn (array $record): bool => $record['status'] === ErpEmailComparison::STATUS_DIFFERENT && ! $record['conflict'] && ! static::handled($record))
                     ->requiresConfirmation()
                     ->modalHeading(fn (array $record): string => 'Change ' . $record['name'] . '\'s login email?')
                     ->modalDescription(fn (array $record): string => $record['current_email'] . ' → ' . $record['erp_email']
@@ -417,15 +522,20 @@ class ErpEmailComparisonPage extends Page implements HasTable
                     ->action(function (array $record): void {
                         abort_unless(static::canAccess(), 403);
 
+                        // The held row, not a rebuilt comparison: applyRow()
+                        // still checks the address against the users table now.
+                        $row = $this->rows()[(int) $record['id']] ?? null;
+
                         try {
-                            $email = $this->comparison()->apply((int) $record['id']);
+                            throw_if($row === null, \RuntimeException::class, 'This row is no longer in the list. Reload it and try again.');
+                            $email = $this->comparison()->applyRow($row);
                         } catch (\Throwable $e) {
                             Notification::make()->danger()->title('Not updated')->body($e->getMessage())->send();
 
                             return;
                         }
 
-                        $this->forgetRows();
+                        $this->markRows([(int) $record['id']], ['current_email' => $email, 'updated' => true]);
 
                         Notification::make()->success()
                             ->title('Login email updated')
